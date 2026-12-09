@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>کاتالۆگی کەلوپەلی سەفەری و یەکجار بەکارهاتوو</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">س</div>
+        <div>
+          <h1 class="brand-title">پێداویستی سەفەری و یەکجار بەکارهاتوو</h1>
+          <p class="brand-subtitle">کاتالۆگی کاڵاکان — پیشاندانی بەردەستبوون بەبێ نرخ</p>
+        </div>
+      </div>
+      <a href="#catalog" class="header-badge">٢٥٠+ جۆر کاڵا</a>
+    </div>
+  </header>
+
+  <main id="catalog" class="container main-content">
+    <section class="controls-panel" aria-label="گەڕان و پۆلێنکردن">
+      <div class="search-box">
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="بگەڕێ بۆ قاپ، کەوچک، پەرداخ، زبڵی خۆڵ..."
+          aria-label="گەڕان لە کاڵاکان"
+        />
+      </div>
+
+      <div class="category-filters" id="categoryFilters" role="tablist" aria-label="پۆلێنەکان">
+        <button type="button" class="filter-btn active" data-category="all">هەمووی</button>
+        <button type="button" class="filter-btn" data-category="قاپ">قاپ</button>
+        <button type="button" class="filter-btn" data-category="کەوچک و چەتاڵ">کەوچک و چەتاڵ</button>
+        <button type="button" class="filter-btn" data-category="پەرداخ">پەرداخ</button>
+        <button type="button" class="filter-btn" data-category="زبڵی خۆڵ">زبڵی خۆڵ</button>
+        <button type="button" class="filter-btn" data-category="سەفەری و بۆنە">سەفەری و بۆنە</button>
+      </div>
+    </section>
+
+    <section class="catalog-meta">
+      <p id="resultsCount" class="results-count">پیشاندانی کاڵاکان</p>
+      <p class="catalog-note">تێبینی: ئەم وێبسایتە تەنها بۆ بینینی کاڵاکانە و نرخ لەسەر ئایتمەکان نییە.</p>
+    </section>
+
+    <section id="catalogGrid" class="catalog-grid" aria-live="polite">
+      <!-- کارتەکانی کاڵا لێرەوە بە JavaScript زیاد دەکرێن -->
+    </section>
+
+    <div id="emptyState" class="empty-state hidden">
+      <p>هیچ کاڵایەک بەم ناو یان پۆلێنە نەدۆزرایەوە.</p>
+      <button type="button" id="resetFiltersBtn" class="reset-btn">پیشاندانی هەموو کاڵاکان</button>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>کاتالۆگی کاڵاکانی دوکان — گونجاو بۆ بینین لە مۆبایل و بایۆی پەیج</p>
+    </div>
+  </footer>
+
+ 
+  <script type="module" src="js/catalog.js"></script>
+</body>
+</html>
