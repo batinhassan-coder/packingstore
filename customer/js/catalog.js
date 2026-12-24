@@ -2,7 +2,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getFirestore,
   collection,
-  getDocs
+  getDocs,
+  doc,
+  getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1024,6 +1026,40 @@ modalDragArea.addEventListener("touchend", () => {
   sheetDeltaY = 0;
 });
 
+async function loadCategories() {
+  let list = ["قاپ", "کەوچک و چەتاڵ", "پەرداخ", "زبڵی خۆڵ", "سەفەری و بۆنە"];
+  try {
+    const saved = (await getDoc(doc(db, "settings", "categories"))).data()?.list;
+    if (Array.isArray(saved) && saved.length) list = saved;
+  } catch (err) {
+    console.error("Categories load error:", err);
+  }
+  if (!list.includes(selectedCategory)) selectedCategory = "all";
+
+  categoryFilters.querySelectorAll(".filter-btn").forEach((b) => b.remove());
+  ["all", ...list].forEach((name) => {
+    const btn = document.createElement("button");
+    const active = name === selectedCategory;
+    btn.type = "button";
+    btn.className = active ? "filter-btn active" : "filter-btn";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(active));
+    btn.dataset.category = name;
+    btn.textContent = name === "all" ? "هەمووی" : name;
+    categoryFilters.appendChild(btn);
+  });
+  positionFilterIndicator();
+
+  const items = list.map((n) => `<span>${escapeHtml(n)}</span><i class="ticker-sep">✦</i>`).join("");
+  document.querySelectorAll(".ticker-group").forEach((g) => { g.innerHTML = items.repeat(2); });
+
+  const count = toKurdishDigits(list.length);
+  const stat = document.getElementById("statCategories");
+  if (stat) stat.textContent = count;
+  const tile = document.querySelector(".tile-float-a strong");
+  if (tile) tile.textContent = `${count} بەش`;
+}
+
 async function loadProducts() {
   errorState.classList.add("hidden");
   emptyState.classList.add("hidden");
@@ -1152,4 +1188,5 @@ window.addEventListener("load", () => {
   positionFilterIndicator();
   initMotion();
 });
+loadCategories();
 loadProducts();
