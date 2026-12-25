@@ -1,3 +1,6 @@
+// App Check: paste your Fraud Defense (reCAPTCHA Enterprise) website key here.
+const RECAPTCHA_SITE_KEY = "6Ldm9VAuAAAAAD1GlaBzE5pO8m-P4JM7BLNr4Uhg";
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore,
@@ -18,6 +21,32 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+async function initAppCheck(app) {
+  if (!RECAPTCHA_SITE_KEY || RECAPTCHA_SITE_KEY.startsWith("PUT_")) {
+    console.warn("App Check skipped: no reCAPTCHA site key yet.");
+    return;
+  }
+  try {
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    const { initializeAppCheck, ReCaptchaEnterpriseProvider } =
+      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js");
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
+      isTokenAutoRefreshEnabled: true
+    });
+  } catch (err) {
+    console.warn("App Check could not start:", err);
+  }
+}
+
+// Data loading waits for this, but never longer than 4 seconds.
+const appCheckReady = Promise.race([
+  initAppCheck(app),
+  new Promise((resolve) => setTimeout(resolve, 4000))
+]);
 const db = getFirestore(app);
 
 function escapeHtml(value) {
@@ -65,9 +94,163 @@ const FALLBACK_IMAGE =
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const supportsHoverPointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-function toKurdishDigits(num) {
-  const map = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
-  return String(num).replace(/\d/g, (d) => map[Number(d)]);
+const WHATSAPP_NUMBER = "9647701542666";
+const NEW_DAYS = 7;
+const LANGS = ["ckb", "ar", "en"];
+
+/* key: [ckb, ar, en] */
+const I18N = {
+  "nav.title": ["پاکینگ ستۆر | کاتالۆگی کاڵاکان", "باكينغ ستور | كتالوج المنتجات", "Packing Store | Product catalog"],
+  "nav.brand": ["پاکینگ ستۆر", "باكينغ ستور", "Packing Store"],
+  "nav.catalog": ["کاتالۆگ", "الكتالوج", "Catalog"],
+  "nav.contact": ["پەیوەندی", "اتصل بنا", "Contact"],
+  "nav.lang": ["گۆڕینی زمان", "تغيير اللغة", "Change language"],
+  "nav.langShort": ["کوردی", "العربية", "English"],
+  "nav.theme": ["گۆڕینی دۆخی تاریک و ڕووناک", "تبديل الوضع الداكن والفاتح", "Toggle dark and light mode"],
+  "nav.top": ["سەرەتای لاپەڕە", "أعلى الصفحة", "Top of page"],
+  "hero.eyebrow": ["کاتالۆگی دیگیتاڵی دوکان — بەبێ نرخ", "كتالوج المتجر الرقمي — بدون أسعار", "Our digital shop catalog — no prices"],
+  "hero.title": ["کەلوپەلی سەفەری و بۆنەکان،", "لوازم السفر والمناسبات،", "Disposables and party supplies,"],
+  "hero.titleAccent": ["بە شێوەیەکی مۆدێرن ببینە", "شاهدها بأسلوب عصري", "seen the modern way"],
+  "hero.desc": ["قاپ، کەوچک و چەتاڵ، پەرداخ، زبڵی خۆڵ و هەموو پێداویستیەکانی بۆنە و سەیران. دۆخی بەردەستبوون بزانە و کاڵاکان بە گۆشەی ٣٦٠° بسوڕێنە.", "أطباق وملاعق وشوك وأكواب وأكياس قمامة وكل ما تحتاجه للمناسبات والنزهات. تعرّف على التوفر ودوّر المنتجات بزاوية ٣٦٠°.", "Plates, cutlery, cups, trash bags and everything for parties and picnics. Check availability and spin products in 360°."],
+  "hero.cta": ["سەیرکردنی کاڵاکان", "تصفح المنتجات", "Browse products"],
+  "hero.only360": ["تەنها کاڵاکانی ٣٦٠°", "منتجات ٣٦٠° فقط", "360° products only"],
+  "hero.tile": ["پیشاندانی کاڵا لە هەموو گۆشەیەکەوە", "عرض المنتج من كل الزوايا", "See products from every angle"],
+  "hero.categories": ["پۆلێنەکان", "الأقسام", "Categories"],
+  "hero.parts": ["{n} بەش", "{n} أقسام", "{n} sections"],
+  "hero.live": ["دۆخی زیندوو", "حالة مباشرة", "Live status"],
+  "hero.statTotal": ["کۆی کاڵاکان", "مجموع المنتجات", "Total products"],
+  "hero.statAvailable": ["بەردەستە ئێستا", "متوفر الآن", "Available now"],
+  "hero.stat360": ["پیشاندانی ٣٦٠°", "عرض ٣٦٠°", "360° views"],
+  "hero.statCategories": ["پۆلێنی سەرەکی", "الأقسام الرئيسية", "Main categories"],
+  "hero.scroll": ["بۆ خوارەوە", "إلى الأسفل", "Scroll down"],
+  "filter.search": ["بگەڕێ بۆ قاپ، کەوچک، پەرداخ...", "ابحث عن أطباق، ملاعق، أكواب...", "Search plates, spoons, cups..."],
+  "filter.searchLabel": ["گەڕان لە کاڵاکان", "البحث في المنتجات", "Search products"],
+  "filter.clear": ["سڕینەوەی گەڕان", "مسح البحث", "Clear search"],
+  "filter.quick": ["فلتەری خێرا", "تصفية سريعة", "Quick filters"],
+  "filter.categories": ["پۆلێنەکان", "الأقسام", "Categories"],
+  "filter.all": ["هەمووی", "الكل", "All"],
+  "filter.available": ["تەنها بەردەست", "المتوفر فقط", "Available only"],
+  "filter.featured": ["پێشنیارکراو", "مميز", "Featured"],
+  "filter.bulk": ["بە کۆمەڵ", "بالجملة", "Bulk"],
+  "results.loading": ["خەریکی بارکردنی کاڵاکانە...", "جارٍ تحميل المنتجات...", "Loading products..."],
+  "results.none": ["هیچ کاڵایەک نەدۆزرایەوە", "لم يتم العثور على منتجات", "No products found"],
+  "results.count": ["پیشاندانی {n} کاڵا", "عدد المنتجات المعروضة: {n}", "Products shown: {n}"],
+  "results.chip": ["{n} کاڵا", "المنتجات: {n}", "Products: {n}"],
+  "results.error": ["هەڵە لە بارکردنی کاڵاکان", "خطأ في تحميل المنتجات", "Could not load products"],
+  "results.note": ["تێبینی: ئەم وێبسایتە تەنها بۆ بینینی کاڵاکانە و نرخ لەسەر ئایتمەکان نییە.", "ملاحظة: هذا الموقع لعرض المنتجات فقط ولا يتضمن أسعاراً.", "Note: this site only shows products; no prices are listed."],
+  "state.errorTitle": ["کێشەیەک لە بارکردنی کاڵاکاندا ڕوویدا", "حدثت مشكلة أثناء تحميل المنتجات", "Something went wrong while loading"],
+  "state.errorSub": ["تکایە هێڵی ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵبدەرەوە.", "تحقق من اتصال الإنترنت وحاول مرة أخرى.", "Check your connection and try again."],
+  "state.retry": ["دووبارە هەوڵبدەرەوە", "أعد المحاولة", "Try again"],
+  "state.emptyTitle": ["هیچ کاڵایەک بەم ناو یان پۆلێنە نەدۆزرایەوە", "لا يوجد منتج بهذا الاسم أو القسم", "No product matches this name or category"],
+  "state.emptySub": ["وشەیەکی تر بنووسە یان هەموو فلتەرەکان بسڕەوە.", "جرّب كلمة أخرى أو امسح كل الفلاتر.", "Try another word or clear all filters."],
+  "state.reset": ["پیشاندانی هەموو کاڵاکان", "عرض كل المنتجات", "Show all products"],
+  "modal.available": ["بەردەستە", "متوفر", "Available"],
+  "modal.out": ["تەواو بووە", "نفد", "Out of stock"],
+  "modal.view": ["بینین", "عرض", "View"],
+  "modal.product": ["کاڵا", "منتج", "Product"],
+  "modal.noName": ["بێ ناو", "بدون اسم", "Unnamed"],
+  "modal.general": ["گشتی", "عام", "General"],
+  "modal.close": ["داخستن", "إغلاق", "Close"],
+  "modal.detailsLabel": ["وردەکاری کاڵا", "تفاصيل المنتج", "Product details"],
+  "modal.noDetails": ["هیچ وردەکارییەکی تر تۆمار نەکراوە.", "لا توجد تفاصيل إضافية.", "No further details."],
+  "modal.noPrice": ["ئەم کاڵایە لە کاتالۆگدا بەبێ نرخ پیشان دەدرێت.", "يُعرض هذا المنتج في الكتالوج بدون سعر.", "This product is listed without a price."],
+  "modal.share": ["هاوبەشکردن", "مشاركة", "Share"],
+  "modal.copied": ["بەستەرەکە کۆپی کرا", "تم نسخ الرابط", "Link copied"],
+  "modal.shareFail": ["نەتوانرا بەستەرەکە هاوبەش بکرێت", "تعذرت مشاركة الرابط", "Could not share the link"],
+  "modal.whatsapp": ["پرسیار لە WhatsApp", "استفسر عبر واتساب", "Ask on WhatsApp"],
+  "modal.addCart": ["زیادکردن بۆ لیستی داواکاری", "أضف إلى قائمة الطلب", "Add to request list"],
+  "modal.modes": ["شێوازی پیشاندان", "طريقة العرض", "View mode"],
+  "modal.photo": ["وێنە", "صورة", "Photo"],
+  "modal.photos": ["وێنەکان ({n})", "الصور ({n})", "Photos ({n})"],
+  "modal.photoN": ["وێنەی {n}", "الصورة {n}", "Photo {n}"],
+  "modal.prev": ["وێنەی پێشوو", "الصورة السابقة", "Previous photo"],
+  "modal.next": ["وێنەی دواتر", "الصورة التالية", "Next photo"],
+  "modal.loading3d": ["خەریکی بارکردنی مۆدێلی ٣D...", "جارٍ تحميل المجسم ٣D...", "Loading 3D model..."],
+  "modal.badge360": ["پیشاندانی ٣٦٠ پلە", "عرض ٣٦٠ درجة", "360 degree view"],
+  "modal.viewer": ["پیشاندەری ٣٦٠ پلە — ڕابکێشە یان کلیلی تیر بەکاربهێنە", "عارض ٣٦٠ درجة — اسحب أو استخدم الأسهم", "360 viewer — drag or use arrow keys"],
+  "modal.drag": ["بۆ سوڕاندن ڕابکێشە", "اسحب للتدوير", "Drag to rotate"],
+  "modal.playPause": ["ڕاگرتن یان سوڕانەوە", "إيقاف أو تدوير", "Pause or rotate"],
+  "modal.pause": ["ڕاگرتن", "إيقاف", "Pause"],
+  "modal.rotate": ["سوڕانەوە", "تدوير", "Rotate"],
+  "modal.angle": ["گۆشەی ٣٦٠ پلە", "زاوية العرض", "View angle"],
+  "modal.zoomIn": ["گەورەکردنەوە", "تكبير", "Zoom in"],
+  "modal.zoomOut": ["بچووککردنەوە", "تصغير", "Zoom out"],
+  "modal.zoomReset": ["گەڕاندنەوەی زووم", "إعادة ضبط التكبير", "Reset zoom"],
+  "badge.new": ["نوێ", "جديد", "New"],
+  "badge.featured": ["پێشنیارکراو", "مميز", "Featured"],
+  "badge.bulk": ["بە کۆمەڵ", "بالجملة", "Bulk"],
+  "cart.title": ["لیستی داواکاری", "قائمة الطلب", "Request list"],
+  "cart.open": ["کردنەوەی لیستی داواکاری", "فتح قائمة الطلب", "Open request list"],
+  "cart.empty": ["لیستەکەت بەتاڵە.", "قائمتك فارغة.", "Your list is empty."],
+  "cart.send": ["ناردن بە WhatsApp", "إرسال عبر واتساب", "Send on WhatsApp"],
+  "cart.clear": ["بەتاڵکردنەوە", "إفراغ القائمة", "Clear list"],
+  "cart.added": ["زیادکرا بۆ لیستەکە", "أضيف إلى القائمة", "Added to your list"],
+  "cart.add": ["زیادکردن: {name}", "إضافة: {name}", "Add: {name}"],
+  "cart.more": ["زیادکردنی ژمارە", "زيادة الكمية", "Increase quantity"],
+  "cart.less": ["کەمکردنەوەی ژمارە", "تقليل الكمية", "Decrease quantity"],
+  "cart.remove": ["لابردن", "إزالة", "Remove"],
+  "wa.product": ["سڵاو، دەربارەی ئەم کاڵایە پرسیارم هەیە: {name}", "مرحباً، لدي استفسار عن هذا المنتج: {name}", "Hello, I have a question about this product: {name}"],
+  "wa.cart": ["سڵاو، ئەم کاڵایانەم دەوێت:", "مرحباً، أريد هذه المنتجات:", "Hello, I would like these products:"],
+  "contact.title": ["پەیوەندی و لقەکانمان", "اتصل بنا وفروعنا", "Contact and branches"],
+  "contact.branch1": ["لقی ١", "الفرع ١", "Branch 1"],
+  "contact.branch2": ["لقی ٢", "الفرع ٢", "Branch 2"],
+  "contact.address1": ["سلێمانی - ئیسکان - بەرامبەر کەمپی کۆنی کچان", "السليمانية - إسكان - مقابل القسم الداخلي القديم للبنات", "Sulaymaniyah, Iskan, opposite the old girls' camp"],
+  "contact.address2": ["سلێمانی - کازیوەی ١ - فەرعی پشت بۆباچا", "السليمانية - كازيوة ١ - الفرع خلف بوباتشا", "Sulaymaniyah, Kaziwa 1, side street behind Bobacha"],
+  "contact.reach": ["پەیوەندیمان پێوە بکە", "تواصل معنا", "Get in touch"],
+  "contact.phone": ["مۆبایل:", "الهاتف:", "Phone:"],
+  "contact.instagram": ["ئینستاگرام:", "إنستغرام:", "Instagram:"],
+  "contact.facebook": ["فەیسبووک:", "فيسبوك:", "Facebook:"],
+  "footer.note": ["بەبێ پیشاندانی نرخ — تەنها بینین و زانینی بەردەستبوون", "بدون أسعار — للعرض ومعرفة التوفر فقط", "No prices — browse and check availability"]
+};
+
+function readStorage(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
+
+let currentLang = LANGS.includes(readStorage("catalog-lang")) ? readStorage("catalog-lang") : "ckb";
+let categoryTranslations = {};
+
+function t(key, vars = {}) {
+  const row = I18N[key];
+  if (!row) return key;
+  return row[LANGS.indexOf(currentLang)].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+}
+
+function formatNumber(n) {
+  if (currentLang === "en") return String(n);
+  return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+}
+
+function localized(item, field) {
+  const suffix = { ar: "Ar", en: "En" }[currentLang];
+  const value = suffix ? String(item[field + suffix] || "").trim() : "";
+  return value || String(item[field] || "");
+}
+
+function categoryLabel(ckb) {
+  return categoryTranslations?.[currentLang]?.[ckb] || ckb;
+}
+
+function isNewProduct(item) {
+  const time = item.createdAt?.toMillis?.();
+  return Boolean(time) && Date.now() - time < NEW_DAYS * 86400000;
+}
+
+function badgesHtml(item) {
+  const badges = [];
+  if (item.featured === true) badges.push(`<span class="badge-featured">★ ${t("badge.featured")}</span>`);
+  if (isNewProduct(item)) badges.push(`<span class="badge-new">${t("badge.new")}</span>`);
+  if (item.isBulk === true) badges.push(`<span class="badge-bulk">${t("badge.bulk")}</span>`);
+  return badges.length ? `<span class="badge-row">${badges.join("")}</span>` : "";
+}
+
+function statusHtml(isAvailable) {
+  return `<span class="status-badge ${isAvailable ? "status-available" : "status-unavailable"}">
+    ${isAvailable ? '<span class="pulse-dot" aria-hidden="true"></span>' : ""}${t(isAvailable ? "modal.available" : "modal.out")}
+  </span>`;
 }
 
 function resolveFrames360(product) {
@@ -151,6 +334,36 @@ const modalDetails = document.getElementById("modalDetails");
 const mediaModeTabs = document.getElementById("mediaModeTabs");
 const mediaStage = document.getElementById("mediaStage");
 
+const onlyBulkBtn = document.getElementById("onlyBulkBtn");
+const langBtn = document.getElementById("langBtn");
+const cartBtn = document.getElementById("cartBtn");
+const cartCount = document.getElementById("cartCount");
+const modalBadges = document.getElementById("modalBadges");
+const modalBulkNote = document.getElementById("modalBulkNote");
+const modalShareBtn = document.getElementById("modalShareBtn");
+const modalWhatsappBtn = document.getElementById("modalWhatsappBtn");
+const modalAddCartBtn = document.getElementById("modalAddCartBtn");
+const cartOverlay = document.getElementById("cartOverlay");
+const cartBackdrop = document.getElementById("cartBackdrop");
+const cartSheet = document.getElementById("cartSheet");
+const cartCloseBtn = document.getElementById("cartCloseBtn");
+const cartList = document.getElementById("cartList");
+const cartEmpty = document.getElementById("cartEmpty");
+const cartSendBtn = document.getElementById("cartSendBtn");
+const cartClearBtn = document.getElementById("cartClearBtn");
+
+let onlyBulk = false;
+let onlyFeatured = false;
+const onlyFeaturedBtn = document.getElementById("onlyFeaturedBtn");
+let productsLoaded = false;
+let loadFailed = false;
+let categoryList = [];
+let modalItem = null;
+let openedByClick = false;
+let pendingClick = false;
+let modalCloseTimer = null;
+let cartLastFocus = null;
+let cart = loadCart();
 let allProducts = [];
 let selectedCategory = "all";
 let searchQuery = "";
@@ -208,7 +421,7 @@ function renderSkeletons(count = 8) {
 function animateCounter(el, target) {
   if (!el) return;
   if (prefersReducedMotion || target === 0) {
-    el.textContent = toKurdishDigits(target);
+    el.textContent = formatNumber(target);
     return;
   }
   const duration = 850;
@@ -216,7 +429,7 @@ function animateCounter(el, target) {
   function tick(now) {
     const t = Math.min(1, (now - start) / duration);
     const eased = 1 - Math.pow(1 - t, 3);
-    el.textContent = toKurdishDigits(Math.round(target * eased));
+    el.textContent = formatNumber(Math.round(target * eased));
     if (t < 1) requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -230,7 +443,9 @@ function updateStats() {
   animateCounter(statTotal, total);
   animateCounter(statAvailable, available);
   animateCounter(stat360, interactive);
-  headerCountChip.textContent = `${toKurdishDigits(total)} کاڵا`;
+  headerCountChip.textContent = t("results.chip", { n: formatNumber(total) });
+  if (onlyFeaturedBtn) onlyFeaturedBtn.hidden = !allProducts.some((p) => p.featured === true);
+  if (onlyBulkBtn) onlyBulkBtn.hidden = !allProducts.some((p) => p.isBulk === true);
 
   const show360Filter = interactive > 0;
   only360Btn.hidden = !show360Filter;
@@ -293,38 +508,26 @@ function attachCardTilt(card) {
 
 function createProductCard(item) {
   const isAvailable = item.status === "available";
-  const hasInteractive = has360OrModel(item);
   const imgSrc = optimizeImageKitUrl(item.imageUrl, 600, 75) || FALLBACK_IMAGE;
+  const name = localized(item, "name") || t("modal.noName");
 
-  const card = document.createElement("button");
-  card.type = "button";
+  const card = document.createElement("article");
   card.className = prefersReducedMotion ? "product-card card-visible" : "product-card card-enter";
-  card.setAttribute("aria-label", `${item.name || "کاڵا"} — ${isAvailable ? "بەردەستە" : "تەواو بووە"}`);
 
   card.innerHTML = `
     <div class="product-image-wrap">
-      ${
-        hasInteractive
-          ? `<span class="badge-360" aria-label="پیشاندانی ٣٦٠ پلە">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12a9 9 0 1 1-9-9" />
-                <path d="M21 3v6h-6" />
-              </svg>
-              360°
-            </span>`
-          : ""
-      }
-      <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.name || "کاڵا")}" loading="lazy" decoding="async" />
+      ${has360OrModel(item) ? `<span class="badge-360" role="img" aria-label="${t("modal.badge360")}">360°</span>` : ""}
+      ${badgesHtml(item)}
+      <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" />
     </div>
     <div class="product-body">
-      <span class="product-category">${escapeHtml(item.category || "گشتی")}</span>
-      <h2 class="product-name">${escapeHtml(item.name || "بێ ناو")}</h2>
-      <p class="product-details">${escapeHtml(item.details || "")}</p>
+      <span class="product-category">${escapeHtml(categoryLabel(item.category || "") || t("modal.general"))}</span>
+      <h2 class="product-name">${escapeHtml(name)}</h2>
+      <p class="product-details">${escapeHtml(localized(item, "details"))}</p>
       <div class="card-footer-row">
-        <span class="status-badge ${isAvailable ? "status-available" : "status-unavailable"}">
-          ${isAvailable ? '<span class="pulse-dot" aria-hidden="true"></span>بەردەستە' : "تەواو بووە"}
-        </span>
-        <span class="card-open-hint">بینین ←</span>
+        ${statusHtml(isAvailable)}
+        <button type="button" class="card-open-hint" aria-label="${escapeHtml(`${t("modal.view")}: ${name}`)}">${t("modal.view")}</button>
+        ${isAvailable ? `<button type="button" class="card-add-btn" aria-label="${escapeHtml(t("cart.add", { name }))}">+</button>` : ""}
       </div>
     </div>
   `;
@@ -334,7 +537,16 @@ function createProductCard(item) {
     if (img.src !== FALLBACK_IMAGE) img.src = FALLBACK_IMAGE;
   });
 
-  card.addEventListener("click", () => openProductModal(item, card));
+  const openBtn = card.querySelector(".card-open-hint");
+  card.addEventListener("click", (e) => {
+    if (e.target.closest(".card-add-btn")) {
+      addToCart(item.id);
+      return;
+    }
+    lastFocusedElement = openBtn;
+    pendingClick = true;
+    location.hash = `product=${encodeURIComponent(item.id)}`;
+  });
   attachCardTilt(card);
   return card;
 }
@@ -345,29 +557,30 @@ function getFilteredProducts() {
     const matchesCategory = selectedCategory === "all" || item.category === selectedCategory;
     const matchesAvail = !onlyAvailable || item.status === "available";
     const matches360 = !only360 || has360OrModel(item);
-    const nameText = String(item.name || "").toLowerCase();
-    const detailsText = String(item.details || "").toLowerCase();
-    const categoryText = String(item.category || "").toLowerCase();
+    const nameText = `${item.name || ""} ${localized(item, "name")}`.toLowerCase();
+    const detailsText = `${item.details || ""} ${localized(item, "details")} ${item.bulkNote || ""}`.toLowerCase();
+    const categoryText = `${item.category || ""} ${categoryLabel(item.category || "")}`.toLowerCase();
     const matchesSearch =
       !normalizedSearch ||
       nameText.includes(normalizedSearch) ||
       detailsText.includes(normalizedSearch) ||
       categoryText.includes(normalizedSearch);
-    return matchesCategory && matchesAvail && matches360 && matchesSearch;
+    return matchesCategory && matchesAvail && matches360 && matchesSearch && (!onlyBulk || item.isBulk === true) && (!onlyFeatured || item.featured === true);
   });
 }
 
 function renderCatalog(animate = true) {
+  if (!productsLoaded) return;
   errorState.classList.add("hidden");
   const doRender = () => {
     const filtered = getFilteredProducts();
     catalogGrid.innerHTML = "";
     if (filtered.length === 0) {
       emptyState.classList.remove("hidden");
-      resultsCount.textContent = "٠ کاڵا دۆزرایەوە";
+      resultsCount.textContent = t("results.none");
     } else {
       emptyState.classList.add("hidden");
-      resultsCount.textContent = `پیشاندانی ${toKurdishDigits(filtered.length)} کاڵا`;
+      resultsCount.textContent = t("results.count", { n: formatNumber(filtered.length) });
       const fragment = document.createDocumentFragment();
       filtered.forEach((item) => fragment.appendChild(createProductCard(item)));
       catalogGrid.appendChild(fragment);
@@ -422,30 +635,30 @@ class Viewer360 {
   renderDOM() {
     this.container.innerHTML = `
       <div class="viewer360">
-        <div class="viewer360-viewport" tabindex="0" role="application" aria-label="پیشاندەری ٣٦٠ پلە — بۆ سوڕاندن ڕابکێشە یان کلیلی تیر بەکاربهێنە">
+        <div class="viewer360-viewport" tabindex="0" role="application" aria-label="${t("modal.viewer")}">
           <div class="viewer360-progress" aria-hidden="true">
             <div class="viewer360-progress-bar"></div>
           </div>
           <canvas class="viewer360-canvas"></canvas>
           <span class="viewer360-badge" aria-hidden="true">360°</span>
-          <span class="viewer360-progress-label" aria-live="polite">٠%</span>
+          <span class="viewer360-progress-label" aria-live="polite">${formatNumber(0)}%</span>
           <div class="viewer360-hint">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 12h14M9 8l-4 4 4 4M15 8l4 4-4 4" />
             </svg>
-            <span>بۆ سوڕاندن ڕابکێشە</span>
+            <span>${t("modal.drag")}</span>
           </div>
         </div>
         <div class="viewer360-controls">
-          <button type="button" class="v360-btn v360-play-btn" aria-label="ڕاگرتن یان سوڕانەوە">
-            <span class="play-label">${this.isAutoRotating ? "ڕاگرتن" : "سوڕانەوە"}</span>
+          <button type="button" class="v360-btn v360-play-btn" aria-label="${t("modal.playPause")}">
+            <span class="play-label">${t(this.isAutoRotating ? "modal.pause" : "modal.rotate")}</span>
           </button>
-          <input type="range" class="v360-slider" min="0" max="${Math.max(0, this.urls.length - 1)}" value="0" aria-label="گۆشەی ٣٦٠ پلە" />
-          <span class="v360-counter">١ / ${toKurdishDigits(this.urls.length)}</span>
+          <input type="range" class="v360-slider" min="0" max="${Math.max(0, this.urls.length - 1)}" value="0" aria-label="${t("modal.angle")}" />
+          <span class="v360-counter">${formatNumber(1)} / ${formatNumber(this.urls.length)}</span>
           <div class="v360-zoom-group">
-            <button type="button" class="v360-btn v360-zoom-out" aria-label="بچووککردنەوە">−</button>
-            <button type="button" class="v360-btn v360-zoom-reset" aria-label="گەڕاندنەوەی زووم">١×</button>
-            <button type="button" class="v360-btn v360-zoom-in" aria-label="گەورەکردنەوە">+</button>
+            <button type="button" class="v360-btn v360-zoom-out" aria-label="${t("modal.zoomOut")}">−</button>
+            <button type="button" class="v360-btn v360-zoom-reset" aria-label="${t("modal.zoomReset")}">${formatNumber(1)}×</button>
+            <button type="button" class="v360-btn v360-zoom-in" aria-label="${t("modal.zoomIn")}">+</button>
           </div>
         </div>
       </div>
@@ -508,7 +721,7 @@ class Viewer360 {
       const done = this.loadedCount + this.failed.size;
       const pct = Math.round((done / total) * 100);
       this.progressBar.style.width = `${pct}%`;
-      this.progressLabel.textContent = `${toKurdishDigits(pct)}%`;
+      this.progressLabel.textContent = `${formatNumber(pct)}%`;
       if (done >= total) {
         setTimeout(() => {
           if (this.destroyed) return;
@@ -609,14 +822,14 @@ class Viewer360 {
       this.currentIndex = idx;
       this.drawFrame(idx);
       this.slider.value = String(idx);
-      this.counter.textContent = `${toKurdishDigits(idx + 1)} / ${toKurdishDigits(n)}`;
+      this.counter.textContent = `${formatNumber(idx + 1)} / ${formatNumber(n)}`;
     }
   }
 
   setZoom(nextZoom) {
     this.zoom = Math.max(1, Math.min(2.5, nextZoom));
     this.canvas.style.transform = `scale(${this.zoom.toFixed(3)})`;
-    this.zoomResetBtn.textContent = `${toKurdishDigits(this.zoom.toFixed(1).replace(/\.0$/, ""))}×`;
+    this.zoomResetBtn.textContent = `${formatNumber(this.zoom.toFixed(1).replace(/\.0$/, ""))}×`;
   }
 
   markInteracted() {
@@ -629,7 +842,7 @@ class Viewer360 {
 
   setAutoRotate(active) {
     this.isAutoRotating = active;
-    this.playLabel.textContent = active ? "ڕاگرتن" : "سوڕانەوە";
+    this.playLabel.textContent = t(active ? "modal.pause" : "modal.rotate");
   }
 
   getPinchDistance() {
@@ -795,7 +1008,7 @@ function renderSingleImage(item) {
   const src = optimizeImageKitUrl(item.imageUrl, 1000, 82) || FALLBACK_IMAGE;
   mediaStage.innerHTML = `
     <div class="single-media-wrap">
-      <img src="${escapeHtml(src)}" alt="${escapeHtml(item.name || "کاڵا")}" />
+      <img src="${escapeHtml(src)}" alt="${escapeHtml(localized(item, "name") || t("modal.product"))}" />
     </div>
   `;
   const img = mediaStage.querySelector("img");
@@ -811,11 +1024,11 @@ function renderGallery(item, urls) {
   mediaStage.innerHTML = `
     <div class="gallery-viewer">
       <div class="gallery-main">
-        <button type="button" class="gallery-nav prev" aria-label="وێنەی پێشوو">
+        <button type="button" class="gallery-nav prev" aria-label="${t("modal.prev")}">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
         </button>
-        <img class="gallery-active-img" src="${escapeHtml(optimized[0] || FALLBACK_IMAGE)}" alt="${escapeHtml(item.name || "کاڵا")}" />
-        <button type="button" class="gallery-nav next" aria-label="وێنەی دواتر">
+        <img class="gallery-active-img" src="${escapeHtml(optimized[0] || FALLBACK_IMAGE)}" alt="${escapeHtml(localized(item, "name") || t("modal.product"))}" />
+        <button type="button" class="gallery-nav next" aria-label="${t("modal.next")}">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
       </div>
@@ -823,7 +1036,7 @@ function renderGallery(item, urls) {
         ${urls
           .map(
             (u, i) => `
-          <button type="button" class="gallery-thumb ${i === 0 ? "active" : ""}" data-index="${i}" aria-label="وێنەی ${toKurdishDigits(i + 1)}">
+          <button type="button" class="gallery-thumb ${i === 0 ? "active" : ""}" data-index="${i}" aria-label="${t("modal.photoN", { n: formatNumber(i + 1) })}">
             <img src="${escapeHtml(optimizeImageKitUrl(u, 220, 70))}" alt="" loading="lazy" />
           </button>`
           )
@@ -856,19 +1069,21 @@ function renderGallery(item, urls) {
     if (startX === null) return;
     const dx = e.changedTouches[0].clientX - startX;
     startX = null;
-    if (Math.abs(dx) > 45) show(dx > 0 ? idx + 1 : idx - 1);
+    const forward = document.documentElement.dir === "rtl" ? dx > 0 : dx < 0;
+    if (Math.abs(dx) > 45) show(forward ? idx + 1 : idx - 1);
   });
 }
 
 async function renderModel3D(item, modelUrl) {
-  mediaStage.innerHTML = `<div class="model-viewer-wrap"><p style="color:var(--text-muted);font-weight:700;">خەریکی بارکردنی مۆدێلی ٣D...</p></div>`;
+  mediaStage.innerHTML = `<div class="model-viewer-wrap"><p style="color:var(--text-muted);font-weight:700;">${t("modal.loading3d")}</p></div>`;
   try {
     await loadModelViewerScript();
+    if (modalItem !== item || !mediaStage.querySelector(".model-viewer-wrap")) return;
     mediaStage.innerHTML = `
       <div class="model-viewer-wrap">
         <model-viewer
           src="${escapeHtml(modelUrl)}"
-          alt="${escapeHtml(item.name || "کاڵا")}"
+          alt="${escapeHtml(localized(item, "name") || t("modal.product"))}"
           poster="${escapeHtml(optimizeImageKitUrl(item.imageUrl, 800, 75))}"
           camera-controls
           auto-rotate
@@ -883,7 +1098,9 @@ async function renderModel3D(item, modelUrl) {
 }
 
 function openProductModal(item, triggerEl) {
-  lastFocusedElement = triggerEl || document.activeElement;
+  if (triggerEl) lastFocusedElement = triggerEl;
+  clearTimeout(modalCloseTimer);
+  modalItem = item;
   destroyActiveMedia();
 
   const isAvailable = item.status === "available";
@@ -891,23 +1108,27 @@ function openProductModal(item, triggerEl) {
   const galleryUrls = resolveGallery(item);
   const modelUrl = safeUrl(item.modelUrl);
 
-  modalCategoryHeader.textContent = item.category || "گشتی";
-  modalCategory.textContent = item.category || "گشتی";
-  modalTitle.textContent = item.name || "بێ ناو";
-  modalDetails.textContent = item.details || "هیچ وردەکارییەکی تر تۆمار نەکراوە.";
-  modalStatusWrap.innerHTML = `
-    <span class="status-badge ${isAvailable ? "status-available" : "status-unavailable"}">
-      ${isAvailable ? '<span class="pulse-dot" aria-hidden="true"></span>بەردەستە' : "تەواو بووە"}
-    </span>
-  `;
+  const category = categoryLabel(item.category || "") || t("modal.general");
+  modalCategoryHeader.textContent = category;
+  modalCategory.textContent = category;
+  modalTitle.textContent = localized(item, "name") || t("modal.noName");
+  modalDetails.textContent = localized(item, "details") || t("modal.noDetails");
+  modalStatusWrap.innerHTML = statusHtml(isAvailable);
+  if (modalBadges) modalBadges.innerHTML = badgesHtml(item);
+  if (modalBulkNote) {
+    const note = item.isBulk === true ? String(item.bulkNote || "").trim() : "";
+    modalBulkNote.textContent = note;
+    modalBulkNote.hidden = !note;
+  }
+  if (modalAddCartBtn) modalAddCartBtn.hidden = !isAvailable;
 
   const modes = [];
-  if (frames360.length >= 2) modes.push({ id: "360", label: "٣٦٠°" });
-  if (modelUrl) modes.push({ id: "3d", label: "٣D" });
+  if (frames360.length >= 2) modes.push({ id: "360", label: `${formatNumber(360)}°` });
+  if (modelUrl) modes.push({ id: "3d", label: `${formatNumber(3)}D` });
   if (galleryUrls.length > 1) {
-    modes.push({ id: "gallery", label: `وێنەکان (${toKurdishDigits(galleryUrls.length)})` });
+    modes.push({ id: "gallery", label: t("modal.photos", { n: formatNumber(galleryUrls.length) }) });
   } else if (modes.length > 0 && galleryUrls.length === 1) {
-    modes.push({ id: "photo", label: "وێنە" });
+    modes.push({ id: "photo", label: t("modal.photo") });
   }
 
   const activateMode = (modeId) => {
@@ -953,6 +1174,7 @@ function openProductModal(item, triggerEl) {
   modalSheet.style.transform = "";
 
   requestAnimationFrame(() => {
+    if (modalItem !== item) return;
     productModal.classList.add("is-open");
     const defaultMode = modes.length > 0 ? modes[0].id : (galleryUrls.length > 1 ? "gallery" : "photo");
     activateMode(defaultMode);
@@ -960,32 +1182,229 @@ function openProductModal(item, triggerEl) {
   });
 }
 
-function closeProductModal() {
-  if (!productModal.classList.contains("is-open")) return;
+function hideProductModal() {
+  if (!modalItem) return;
+  modalItem = null;
   productModal.classList.remove("is-open");
   productModal.setAttribute("aria-hidden", "true");
   document.body.classList.remove("modal-open");
   modalSheet.style.transform = "";
 
-  setTimeout(() => {
+  modalCloseTimer = setTimeout(() => {
     destroyActiveMedia();
     productModal.classList.add("hidden");
-    if (lastFocusedElement && typeof lastFocusedElement.focus === "function") {
-      lastFocusedElement.focus();
-    }
+    if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
   }, 300);
 }
+
+function closeProductModal() {
+  if (!modalItem) return;
+  const hasHash = Boolean(productIdFromHash());
+  hideProductModal();
+  if (!hasHash) return;
+  if (openedByClick) history.back();
+  else history.replaceState(history.state, "", location.pathname + location.search);
+  openedByClick = false;
+}
+
+function productIdFromHash() {
+  const match = location.hash.match(/^#product=(.+)$/);
+  if (!match) return "";
+  try { return decodeURIComponent(match[1]); } catch { return ""; }
+}
+
+function syncModalWithHash() {
+  if (!productsLoaded) return;
+  const id = productIdFromHash();
+  const item = id ? allProducts.find((p) => p.id === id) : null;
+  const fromClick = pendingClick;
+  pendingClick = false;
+  if (!item) { hideProductModal(); return; }
+  if (modalItem === item) return;
+  openedByClick = fromClick;
+  openProductModal(item);
+}
+
+window.addEventListener("hashchange", syncModalWithHash);
+
+function showToast(msg) {
+  let toast = document.getElementById("toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "toast";
+    toast.setAttribute("role", "status");
+    document.body.appendChild(toast);
+  }
+  toast.className = "toast is-visible";
+  toast.textContent = msg;
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 2400);
+}
+
+async function shareProduct(item) {
+  const url = `${location.origin}${location.pathname}#product=${encodeURIComponent(item.id)}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: localized(item, "name"), url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      showToast(t("modal.copied"));
+    }
+  } catch (err) {
+    if (err?.name !== "AbortError") showToast(t("modal.shareFail"));
+  }
+}
+
+function whatsappUrl(text) {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
+
+function openWhatsapp(text) {
+  window.open(whatsappUrl(text), "_blank", "noopener");
+}
+
+function loadCart() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("catalog-cart"));
+    return Array.isArray(saved)
+      ? saved.filter((e) => e && typeof e.id === "string" && Number.isInteger(e.qty) && e.qty > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCart() {
+  writeStorage("catalog-cart", JSON.stringify(cart));
+}
+
+function updateCart() {
+  saveCart();
+  renderCart();
+}
+
+function addToCart(id) {
+  const entry = cart.find((e) => e.id === id);
+  if (entry) entry.qty = Math.min(999, entry.qty + 1);
+  else cart.push({ id, qty: 1 });
+  updateCart();
+  showToast(t("cart.added"));
+}
+
+function changeQty(id, delta) {
+  const entry = cart.find((e) => e.id === id);
+  if (!entry) return;
+  entry.qty = Math.max(1, Math.min(999, entry.qty + delta));
+  updateCart();
+}
+
+function removeFromCart(id) {
+  cart = cart.filter((e) => e.id !== id);
+  updateCart();
+}
+
+function cartEntries() {
+  return cart
+    .map((e) => ({ ...e, item: allProducts.find((p) => p.id === e.id) }))
+    .filter((e) => e.item);
+}
+
+function renderCart() {
+  const entries = cartEntries();
+  const total = (productsLoaded ? entries : cart).reduce((sum, e) => sum + e.qty, 0);
+  if (cartCount) {
+    cartCount.textContent = formatNumber(total);
+    cartCount.hidden = total === 0;
+  }
+  if (!cartList) return;
+
+  const active = document.activeElement?.closest?.(".cart-item button");
+  const focusKey = active ? [active.closest(".cart-item").dataset.id, active.dataset.action] : null;
+
+  cartList.innerHTML = entries
+    .map(({ id, qty, item }) => `
+      <li class="cart-item" data-id="${escapeHtml(id)}">
+        <span class="cart-item-name">${escapeHtml(localized(item, "name") || t("modal.noName"))}</span>
+        <span class="cart-qty">
+          <button type="button" class="cart-qty-btn" data-action="less" aria-label="${t("cart.less")}">−</button>
+          <span>${formatNumber(qty)}</span>
+          <button type="button" class="cart-qty-btn" data-action="more" aria-label="${t("cart.more")}">+</button>
+        </span>
+        <button type="button" class="cart-remove-btn" data-action="remove">${t("cart.remove")}</button>
+      </li>`)
+    .join("");
+
+  if (focusKey) {
+    const row = [...cartList.children].find((li) => li.dataset.id === focusKey[0]);
+    (row?.querySelector(`[data-action="${focusKey[1]}"]`) || cartCloseBtn)?.focus();
+  }
+  if (cartEmpty) cartEmpty.hidden = entries.length > 0;
+  if (cartSendBtn) cartSendBtn.disabled = entries.length === 0;
+  if (cartClearBtn) cartClearBtn.disabled = entries.length === 0;
+}
+
+function openCart() {
+  if (!cartOverlay) return;
+  cartLastFocus = document.activeElement;
+  renderCart();
+  cartOverlay.classList.remove("hidden");
+  cartOverlay.setAttribute("aria-hidden", "false");
+  document.body.classList.add("modal-open");
+  requestAnimationFrame(() => {
+    cartOverlay.classList.add("is-open");
+    cartCloseBtn?.focus();
+  });
+}
+
+function closeCart() {
+  if (!cartOverlay || cartOverlay.classList.contains("hidden")) return;
+  cartOverlay.classList.remove("is-open");
+  cartOverlay.classList.add("hidden");
+  cartOverlay.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("modal-open");
+  cartLastFocus?.focus?.();
+}
+
+function cartMessage() {
+  const lines = cartEntries().map(
+    ({ qty, item }) => `• ${localized(item, "name") || t("modal.noName")} × ${formatNumber(qty)}`
+  );
+  return [t("wa.cart"), ...lines].join("\n");
+}
+
+cartBtn?.addEventListener("click", openCart);
+cartCloseBtn?.addEventListener("click", closeCart);
+cartBackdrop?.addEventListener("click", closeCart);
+cartSendBtn?.addEventListener("click", () => openWhatsapp(cartMessage()));
+cartClearBtn?.addEventListener("click", () => { cart = []; updateCart(); cartCloseBtn?.focus(); });
+cartList?.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const { id } = btn.closest(".cart-item").dataset;
+  if (btn.dataset.action === "remove") { removeFromCart(id); cartCloseBtn?.focus(); }
+  else changeQty(id, btn.dataset.action === "more" ? 1 : -1);
+});
+
+modalShareBtn?.addEventListener("click", () => modalItem && shareProduct(modalItem));
+modalAddCartBtn?.addEventListener("click", () => modalItem && addToCart(modalItem.id));
+modalWhatsappBtn?.addEventListener("click", () => {
+  if (!modalItem) return;
+  const url = `${location.origin}${location.pathname}#product=${encodeURIComponent(modalItem.id)}`;
+  openWhatsapp(`${t("wa.product", { name: localized(modalItem, "name") })}\n${url}`);
+});
 
 modalCloseBtn.addEventListener("click", closeProductModal);
 modalBackdrop.addEventListener("click", closeProductModal);
 
 document.addEventListener("keydown", (e) => {
-  if (!productModal.classList.contains("is-open")) return;
-  if (e.key === "Escape") { closeProductModal(); return; }
+  const cartOpen = cartOverlay?.classList.contains("is-open");
+  const dialog = cartOpen ? cartSheet : productModal.classList.contains("is-open") ? productModal : null;
+  if (!dialog) return;
+  if (e.key === "Escape") { cartOpen ? closeCart() : closeProductModal(); return; }
   if (e.key === "Tab") {
-    const focusables = productModal.querySelectorAll(
+    const focusables = [...dialog.querySelectorAll(
       'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]'
-    );
+    )].filter((el) => el.offsetParent !== null);
     if (!focusables.length) return;
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
@@ -1026,18 +1445,9 @@ modalDragArea.addEventListener("touchend", () => {
   sheetDeltaY = 0;
 });
 
-async function loadCategories() {
-  let list = ["قاپ", "کەوچک و چەتاڵ", "پەرداخ", "زبڵی خۆڵ", "سەفەری و بۆنە"];
-  try {
-    const saved = (await getDoc(doc(db, "settings", "categories"))).data()?.list;
-    if (Array.isArray(saved) && saved.length) list = saved;
-  } catch (err) {
-    console.error("Categories load error:", err);
-  }
-  if (!list.includes(selectedCategory)) selectedCategory = "all";
-
+function renderCategories() {
   categoryFilters.querySelectorAll(".filter-btn").forEach((b) => b.remove());
-  ["all", ...list].forEach((name) => {
+  ["all", ...categoryList].forEach((name) => {
     const btn = document.createElement("button");
     const active = name === selectedCategory;
     btn.type = "button";
@@ -1045,41 +1455,100 @@ async function loadCategories() {
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", String(active));
     btn.dataset.category = name;
-    btn.textContent = name === "all" ? "هەمووی" : name;
+    btn.textContent = name === "all" ? t("filter.all") : categoryLabel(name);
     categoryFilters.appendChild(btn);
   });
   positionFilterIndicator();
 
-  const items = list.map((n) => `<span>${escapeHtml(n)}</span><i class="ticker-sep">✦</i>`).join("");
+  const items = categoryList.map((n) => `<span>${escapeHtml(categoryLabel(n))}</span><i class="ticker-sep">✦</i>`).join("");
   document.querySelectorAll(".ticker-group").forEach((g) => { g.innerHTML = items.repeat(2); });
 
-  const count = toKurdishDigits(list.length);
+  const count = formatNumber(categoryList.length);
   const stat = document.getElementById("statCategories");
   if (stat) stat.textContent = count;
   const tile = document.querySelector(".tile-float-a strong");
-  if (tile) tile.textContent = `${count} بەش`;
+  if (tile) tile.textContent = t("hero.parts", { n: count });
+}
+
+async function loadCategories() {
+  categoryList = ["قاپ", "کەوچک و چەتاڵ", "پەرداخ", "زبڵی خۆڵ", "سەفەری و بۆنە"];
+  renderCategories();
+  try {
+    await appCheckReady;
+    const data = (await getDoc(doc(db, "settings", "categories"))).data();
+    if (Array.isArray(data?.list) && data.list.length) categoryList = data.list;
+    categoryTranslations = data?.translations || {};
+  } catch (err) {
+    console.warn("Categories load error:", err);
+  }
+  if (selectedCategory !== "all" && !categoryList.includes(selectedCategory)) selectedCategory = "all";
+  renderCategories();
+  // products may have arrived first
+  renderCatalog(false);
+}
+
+function applyStaticI18n() {
+  const root = document.documentElement;
+  root.lang = currentLang;
+  root.dir = currentLang === "en" ? "ltr" : "rtl";
+  document.title = t("nav.title");
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+}
+
+function setLanguage(lang) {
+  if (!LANGS.includes(lang)) return;
+  currentLang = lang;
+  writeStorage("catalog-lang", lang);
+  applyStaticI18n();
+  renderCategories();
+  if (productsLoaded) {
+    updateStats();
+    renderCatalog(false);
+  } else {
+    resultsCount.textContent = t(loadFailed ? "results.error" : "results.loading");
+  }
+  renderCart();
+  requestAnimationFrame(positionFilterIndicator);
+}
+
+function cycleLanguage() {
+  setLanguage(LANGS[(LANGS.indexOf(currentLang) + 1) % LANGS.length]);
+}
+
+langBtn?.addEventListener("click", cycleLanguage);
+
+// Featured products first, then newest first.
+function sortProducts(list) {
+  const time = (p) => p.createdAt?.toMillis?.() || 0;
+  return [...list].sort(
+    (a, b) => Number(b.featured === true) - Number(a.featured === true) || time(b) - time(a)
+  );
 }
 
 async function loadProducts() {
   errorState.classList.add("hidden");
   emptyState.classList.add("hidden");
-  resultsCount.textContent = "خەریکی بارکردنی کاڵاکانە...";
+  loadFailed = false;
+  resultsCount.textContent = t("results.loading");
   renderSkeletons(8);
 
   try {
+    await appCheckReady;
     const snapshot = await getDocs(collection(db, "products"));
     allProducts = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
-    allProducts.sort((a, b) => {
-      const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-      const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-      return timeB - timeA;
-    });
+    allProducts = sortProducts(allProducts);
+    productsLoaded = true;
     updateStats();
     renderCatalog(false);
+    renderCart();
+    syncModalWithHash();
   } catch (err) {
     console.error("Firestore load error:", err);
     catalogGrid.innerHTML = "";
-    resultsCount.textContent = "هەڵە لە بارکردنی کاڵاکان";
+    loadFailed = true;
+    resultsCount.textContent = t("results.error");
     errorState.classList.remove("hidden");
   }
 }
@@ -1137,6 +1606,10 @@ resetFiltersBtn.addEventListener("click", () => {
   searchQuery = "";
   onlyAvailable = false;
   only360 = false;
+  onlyBulk = false;
+  onlyFeatured = false;
+  onlyFeaturedBtn?.setAttribute("aria-pressed", "false");
+  onlyBulkBtn?.setAttribute("aria-pressed", "false");
   searchInput.value = "";
   searchClearBtn.classList.add("hidden");
   onlyAvailableBtn.setAttribute("aria-pressed", "false");
@@ -1147,6 +1620,18 @@ resetFiltersBtn.addEventListener("click", () => {
     b.setAttribute("aria-selected", String(active));
   });
   positionFilterIndicator();
+  renderCatalog(true);
+});
+
+onlyBulkBtn?.addEventListener("click", () => {
+  onlyBulk = !onlyBulk;
+  onlyBulkBtn.setAttribute("aria-pressed", String(onlyBulk));
+  renderCatalog(true);
+});
+
+onlyFeaturedBtn?.addEventListener("click", () => {
+  onlyFeatured = !onlyFeatured;
+  onlyFeaturedBtn.setAttribute("aria-pressed", String(onlyFeatured));
   renderCatalog(true);
 });
 
@@ -1183,7 +1668,8 @@ function initMotion() {
   }
 }
 
-positionFilterIndicator();
+applyStaticI18n();
+renderCart();
 window.addEventListener("load", () => {
   positionFilterIndicator();
   initMotion();
