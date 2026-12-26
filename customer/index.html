@@ -28,8 +28,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700;800&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/png" href="l.png" />
-  <link rel="apple-touch-icon" href="l.png" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
   <link rel="stylesheet" href="./style.css" />
 
   <script>
@@ -42,8 +42,77 @@
       } catch (e) {}
     })();
   </script>
+  <style>
+    /* ---- Splash screen ---- */
+    .ps-splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px;
+      background: radial-gradient(circle at 50% 45%, #ffffff 0%, #f5f8f7 56%, #e7eeec 100%); color: #13362e;
+      transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+    .ps-splash-lock, .ps-splash-lock body { overflow: hidden; }
+    .ps-splash-seen .ps-splash { display: none; }
+    .ps-inner { display: flex; flex-direction: column; align-items: center; gap: 20px; max-width: 100%; }
+    .ps-logo-frame { mix-blend-mode: multiply; animation: ps-enter-zoom 0.85s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .ps-logo-img { display: block; width: min(300px, 72vw); height: auto; aspect-ratio: 1 / 1; object-fit: contain;
+      filter: brightness(1.08) contrast(1.12); user-select: none; -webkit-user-drag: none; }
+    .ps-subtitle { margin: 0; font-weight: 600; text-align: center; animation: ps-fade-up 0.65s ease 0.35s both; }
+    .ps-progress-track { width: min(220px, 68vw); height: 4px; border-radius: 999px; overflow: hidden; background: rgba(19, 54, 46, 0.12); }
+    .ps-progress-fill { width: 100%; height: 100%; border-radius: inherit; transform-origin: right center;
+      background: linear-gradient(90deg, #00a887 0%, #00796b 100%); animation: ps-progress 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    [dir="ltr"] .ps-progress-fill { transform-origin: left center; }
+    .ps-skip-btn { position: absolute; top: calc(20px + env(safe-area-inset-top, 0px)); left: 20px; padding: 10px 18px; border-radius: 999px;
+      border: 1px solid rgba(19, 54, 46, 0.18); background: rgba(255, 255, 255, 0.72); color: #13362e; font: 600 0.875rem/1 inherit; font-family: inherit; cursor: pointer; }
+    .ps-splash.ps-hide { opacity: 0; pointer-events: none; }
+    @keyframes ps-enter-zoom { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
+    @keyframes ps-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 0.88; transform: translateY(0); } }
+    @keyframes ps-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) {
+      .ps-logo-frame, .ps-subtitle, .ps-progress-fill { animation-duration: 0.01ms; animation-delay: 0ms; }
+      .ps-splash { transition-duration: 0.15s; }
+    }
+  </style>
+  <script>
+    // Show the splash once per browser tab, and never on a shared product link.
+    (function () {
+      var seen = location.hash.indexOf("#product=") === 0;
+      try {
+        seen = seen || sessionStorage.getItem("ps-splash-seen") === "1";
+        sessionStorage.setItem("ps-splash-seen", "1");
+      } catch (e) {}
+      document.documentElement.classList.add(seen ? "ps-splash-seen" : "ps-splash-lock");
+    })();
+  </script>
 </head>
 <body>
+  <div id="packing-splash" class="ps-splash" role="dialog" aria-modal="true" aria-label="پاکینگ ستۆر">
+    <button type="button" class="ps-skip-btn" id="ps-skip-btn" data-i18n="splash.skip">بازدان</button>
+    <div class="ps-inner">
+      <div class="ps-logo-frame">
+        <img src="logo1.jpeg" alt="Packing Store — پاکینگ ستۆر" class="ps-logo-img" width="300" height="300" />
+      </div>
+      <p class="ps-subtitle" data-i18n="splash.welcome">بەخێربێیت بۆ پاکینگ ستۆر</p>
+      <div class="ps-progress-track" aria-hidden="true"><div class="ps-progress-fill"></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById("packing-splash");
+      var root = document.documentElement;
+      if (root.classList.contains("ps-splash-seen")) { splash.remove(); return; }
+      var closed = false;
+      var timer = setTimeout(hide, 2600);
+      function hide() {
+        if (closed) return;
+        closed = true;
+        clearTimeout(timer);
+        window.removeEventListener("keydown", onKey);
+        splash.classList.add("ps-hide");
+        root.classList.remove("ps-splash-lock");
+        setTimeout(function () { splash.remove(); }, 600);
+      }
+      function onKey(e) { if (e.key === "Escape") hide(); }
+      document.getElementById("ps-skip-btn").addEventListener("click", hide);
+      window.addEventListener("keydown", onKey);
+    })();
+  </script>
   <div class="ambient-bg" aria-hidden="true">
     <span class="orb orb-1"></span>
     <span class="orb orb-2"></span>
@@ -55,7 +124,7 @@
     <div class="container header-inner">
       <a href="#top" class="brand" aria-label="سەرەتای لاپەڕە" data-i18n-aria="nav.top">
         <div class="brand-logo" aria-hidden="true">
-          <img src="l.png" alt="" width="42" height="42" />
+          <img src="logo.png" alt="" width="42" height="42" />
         </div>
         <div class="brand-text">
           <span class="brand-title" data-i18n="nav.brand">پاکینگ ستۆر</span>
@@ -65,8 +134,22 @@
 
       <div class="header-actions">
         <a href="#catalog" class="header-chip" id="headerCountChip" data-i18n="nav.catalog">کاتالۆگ</a>
-        <a href="#contact" class="header-chip" data-i18n="nav.contact">پەیوەندی</a>
-        <button type="button" id="langBtn" data-i18n="nav.langShort" data-i18n-aria="nav.lang" aria-label="گۆڕینی زمان">کوردی</button>
+        <a href="#contact" class="header-chip header-contact" data-i18n-aria="nav.contact" aria-label="پەیوەندی">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+          <span data-i18n="nav.contact">پەیوەندی</span>
+        </a>
+        <div class="lang-picker">
+          <button type="button" id="langBtn" aria-expanded="false" aria-controls="langMenu" data-i18n-aria="nav.lang" aria-label="گۆڕینی زمان">
+            <span class="lang-name" data-i18n="nav.langShort">کوردی</span>
+            <span class="lang-code" id="langCode">کو</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div id="langMenu" class="lang-menu" hidden>
+            <button type="button" data-lang="ckb" lang="ckb">کوردی</button>
+            <button type="button" data-lang="ar" lang="ar">العربية</button>
+            <button type="button" data-lang="en" lang="en">English</button>
+          </div>
+        </div>
         <button type="button" id="cartBtn" aria-haspopup="dialog" data-i18n-aria="cart.open" aria-label="کردنەوەی لیستی داواکاری">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2 3h3l2.5 12h11.5l2-8H6" /></svg>
           <span class="cart-count" id="cartCount" hidden>0</span>
@@ -237,14 +320,21 @@
         <div>
           <h3 data-i18n="contact.branch1">لقی ١</h3>
           <address data-i18n="contact.address1">سلێمانی - ئیسکان - بەرامبەر کەمپی کۆنی کچان</address>
+          <p data-i18n="contact.hours1">شەممە تا پێنجشەممە: ٨ی بەیانی تا ١٢ی شەو</p>
+          <p data-i18n="contact.friday1">هەینی: ١ی دوانیوەڕۆ تا ١٠ی شەو</p>
+          <a href="https://maps.app.goo.gl/3tr5xFAf3x7m6uQq6" target="_blank" rel="noopener" data-i18n="contact.map">بینین لەسەر نەخشە</a>
         </div>
         <div>
           <h3 data-i18n="contact.branch2">لقی ٢</h3>
           <address data-i18n="contact.address2">سلێمانی - کازیوەی ١ - فەرعی پشت بۆباچا</address>
+          <p data-i18n="contact.hours2">شەممە تا پێنجشەممە: ٢ی دوانیوەڕۆ تا ١٠ی شەو</p>
+          <p data-i18n="contact.friday2">هەینی: داخراوە</p>
+          <a href="https://maps.app.goo.gl/UzreDZiK9GQbXGw1A?g_st=ac" target="_blank" rel="noopener" data-i18n="contact.map">بینین لەسەر نەخشە</a>
         </div>
         <div>
           <h3 data-i18n="contact.reach">پەیوەندیمان پێوە بکە</h3>
           <p><span data-i18n="contact.phone">مۆبایل:</span> <a href="tel:+9647701542666" dir="ltr">0770 154 2666</a></p>
+          <p><span>WhatsApp:</span> <a href="https://wa.me/9647701542666" target="_blank" rel="noopener" dir="ltr">0770 154 2666</a></p>
           <p><span data-i18n="contact.instagram">ئینستاگرام:</span> <a href="https://www.instagram.com/packing_store24" target="_blank" rel="noopener" dir="ltr">@packing_store24</a></p>
           <p><span data-i18n="contact.facebook">فەیسبووک:</span> <a href="https://www.facebook.com/profile.php?id=61564358927626" target="_blank" rel="noopener" dir="ltr">Packing store</a></p>
         </div>
@@ -316,6 +406,33 @@
       <div class="modal-actions">
         <button type="button" class="btn-whatsapp" id="cartSendBtn" data-i18n="cart.send">ناردن بە WhatsApp</button>
         <button type="button" id="cartClearBtn" data-i18n="cart.clear">بەتاڵکردنەوە</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="waCarton" class="wc-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wcTitle">
+    <div class="wc-top">
+      <span data-i18n="wc.head">ئامادەکردنی پرسیارەکەت</span>
+      <button type="button" id="wcClose" class="wc-close"><span data-i18n="wc.back">گەڕانەوە</span> ×</button>
+    </div>
+    <div class="wc-stage" aria-hidden="true">
+      <img id="wcImg" class="wc-img" alt="" data-src="carton.jpeg" />
+      <div id="wcKraft" class="wc-kraft"></div>
+      <div id="wcRoll" class="wc-roll"></div>
+      <div id="wcBandV" class="wc-band-v"></div>
+      <div id="wcBandH" class="wc-band-h"></div>
+      <div id="wcSeal" class="wc-seal"></div>
+      <div id="wcGloss" class="wc-gloss"></div>
+    </div>
+    <h2 id="wcTitle" class="wc-title" aria-live="polite"></h2>
+    <p id="wcDetail" class="wc-detail"></p>
+    <div class="wc-bar-wrap" aria-hidden="true"><div class="wc-bar"><div id="wcFill" class="wc-fill"></div></div><span id="wcPct">0%</span></div>
+    <button type="button" id="wcSkip" class="wc-replay" data-i18n="splash.skip">بازدان</button>
+    <div id="wcReady" class="wc-ready" hidden>
+      <p id="wcMsg" class="wc-msg"></p>
+      <div class="wc-actions">
+        <a id="wcLink" href="#" target="_blank" rel="noopener noreferrer" class="wc-go" data-i18n="wc.open">کردنەوەی وەتسەپ ئێستا</a>
+        <button type="button" id="wcReplay" class="wc-replay" data-i18n="wc.replay">دووبارە پێچانەوە</button>
       </div>
     </div>
   </div>
