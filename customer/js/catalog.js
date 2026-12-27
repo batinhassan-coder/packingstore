@@ -3,9 +3,7 @@ const RECAPTCHA_SITE_KEY = "6Ldm9VAuAAAAAD1GlaBzE5pO8m-P4JM7BLNr4Uhg";
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  getFirestore,
   collection,
   getDocs,
   doc,
@@ -49,14 +47,7 @@ const appCheckReady = Promise.race([
   initAppCheck(app),
   new Promise((resolve) => setTimeout(resolve, 4000))
 ]);
-// Keeps a copy of products and categories on the device for offline visits.
-const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
-
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("Service worker:", err));
-}
+const db = getFirestore(app);
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) =>
@@ -109,22 +100,6 @@ const LANGS = ["ckb", "ar", "en"];
 
 /* key: [ckb, ar, en] */
 const I18N = {
-  "splash.skip": ["بازدان", "تخطي", "Skip"],
-  "splash.welcome": ["بەخێربێیت بۆ پاکینگ ستۆر", "أهلاً بكم في باكينغ ستور", "Welcome to Packing Store"],
-  "wc.head": ["ئامادەکردنی پرسیارەکەت", "تجهيز استفسارك", "Preparing your message"],
-  "wc.back": ["گەڕانەوە", "رجوع", "Back"],
-  "wc.open": ["کردنەوەی وەتسەپ ئێستا", "افتح واتساب الآن", "Open WhatsApp now"],
-  "wc.replay": ["دووبارە پێچانەوە", "إعادة التغليف", "Wrap again"],
-  "wc.title1": ["ئامادەکردنی کارتۆنەکە", "تجهيز الكرتون", "Preparing the box"],
-  "wc.title2": ["پێچانەوە بە نایلۆنی بڵق", "التغليف بالفقاعات", "Bubble wrapping"],
-  "wc.title3": ["بەستنی شریتی قاوەیی", "لف الشريط البني", "Adding the brown tape"],
-  "wc.title4": ["مۆرکردن بە تیپی شەفاف", "الإغلاق بشريط شفاف", "Sealing with clear tape"],
-  "wc.title5": ["ئامادەیە بۆ وەتسەپ", "جاهز لواتساب", "Ready for WhatsApp"],
-  "wc.detail1": ["کاڵای داواکراو بە ئارامی دەخرێتە ناو کارتۆنەکەوە", "نضع المنتج في الكرتون بعناية", "Your item goes gently into the box"],
-  "wc.detail2": ["نایلۆنی بڵقی کریستاڵی بە لەسەرخۆیی دەکشێنرێت", "نلف غلاف الفقاعات بهدوء", "Bubble wrap rolls over slowly"],
-  "wc.detail3": ["شریتی کرافتی پاراستن دەبەسترێت بە کارتۆنەکەوە", "نثبت شريط الكرافت على الكرتون", "Kraft tape goes around the box"],
-  "wc.detail4": ["ناوەڕاستی شریتەکان مۆر دەکرێت و نامەکە ئامادە دەبێت", "نختم وسط الشريط", "The tape is sealed"],
-  "wc.detail5": ["داواکارییەکەت بە جوانی پێچرایەوە", "تم تغليف طلبك بشكل جميل", "Your request is nicely wrapped"],
   "nav.title": ["پاکینگ ستۆر | کاتالۆگی کاڵاکان", "باكينغ ستور | كتالوج المنتجات", "Packing Store | Product catalog"],
   "nav.brand": ["پاکینگ ستۆر", "باكينغ ستور", "Packing Store"],
   "nav.catalog": ["کاتالۆگ", "الكتالوج", "Catalog"],
@@ -165,7 +140,6 @@ const I18N = {
   "results.note": ["تێبینی: ئەم وێبسایتە تەنها بۆ بینینی کاڵاکانە و نرخ لەسەر ئایتمەکان نییە.", "ملاحظة: هذا الموقع لعرض المنتجات فقط ولا يتضمن أسعاراً.", "Note: this site only shows products; no prices are listed."],
   "state.errorTitle": ["کێشەیەک لە بارکردنی کاڵاکاندا ڕوویدا", "حدثت مشكلة أثناء تحميل المنتجات", "Something went wrong while loading"],
   "state.errorSub": ["تکایە هێڵی ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵبدەرەوە.", "تحقق من اتصال الإنترنت وحاول مرة أخرى.", "Check your connection and try again."],
-  "state.offline": ["ئینتەرنێت نییە — زانیاری پاشەکەوتکراو پیشان دەدرێت", "لا يوجد إنترنت — تُعرض بيانات محفوظة", "Offline: showing saved data"],
   "state.retry": ["دووبارە هەوڵبدەرەوە", "أعد المحاولة", "Try again"],
   "state.emptyTitle": ["هیچ کاڵایەک بەم ناو یان پۆلێنە نەدۆزرایەوە", "لا يوجد منتج بهذا الاسم أو القسم", "No product matches this name or category"],
   "state.emptySub": ["وشەیەکی تر بنووسە یان هەموو فلتەرەکان بسڕەوە.", "جرّب كلمة أخرى أو امسح كل الفلاتر.", "Try another word or clear all filters."],
@@ -224,11 +198,6 @@ const I18N = {
   "contact.address2": ["سلێمانی - کازیوەی ١ - فەرعی پشت بۆباچا", "السليمانية - كازيوة ١ - الفرع خلف بوباتشا", "Sulaymaniyah, Kaziwa 1, side street behind Bobacha"],
   "contact.reach": ["پەیوەندیمان پێوە بکە", "تواصل معنا", "Get in touch"],
   "contact.phone": ["مۆبایل:", "الهاتف:", "Phone:"],
-  "contact.hours1": ["شەممە تا پێنجشەممە: ٨ی بەیانی تا ١٢ی شەو", "السبت إلى الخميس: ٨ صباحاً - ١٢ ليلاً", "Saturday to Thursday: 8 am to midnight"],
-  "contact.friday1": ["هەینی: ١ی دوانیوەڕۆ تا ١٠ی شەو", "الجمعة: ١ ظهراً - ١٠ ليلاً", "Friday: 1 pm to 10 pm"],
-  "contact.hours2": ["شەممە تا پێنجشەممە: ٢ی دوانیوەڕۆ تا ١٠ی شەو", "السبت إلى الخميس: ٢ ظهراً - ١٠ ليلاً", "Saturday to Thursday: 2 pm to 10 pm"],
-  "contact.friday2": ["هەینی: داخراوە", "الجمعة: مغلق", "Friday: closed"],
-  "contact.map": ["بینین لەسەر نەخشە", "عرض على الخريطة", "View on map"],
   "contact.instagram": ["ئینستاگرام:", "إنستغرام:", "Instagram:"],
   "contact.facebook": ["فەیسبووک:", "فيسبوك:", "Facebook:"],
   "footer.note": ["بەبێ پیشاندانی نرخ — تەنها بینین و زانینی بەردەستبوون", "بدون أسعار — للعرض ومعرفة التوفر فقط", "No prices — browse and check availability"]
@@ -582,38 +551,20 @@ function createProductCard(item) {
   return card;
 }
 
-// Makes search forgiving: Arabic vs Kurdish letter forms, missing diacritics,
-// zero-width joiners and Arabic/Persian digits all match each other.
-const SEARCH_LETTERS = {
-  "ي": "ی", "ى": "ی", "ێ": "ی", "ك": "ک", "ة": "ه", "ە": "ه", "ھ": "ه",
-  "ۆ": "و", "ڕ": "ر", "ڵ": "ل", "أ": "ا", "إ": "ا", "آ": "ا"
-};
-
-function normalizeSearch(value) {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640\u200B-\u200F]/g, "")
-    .replace(/[يىێكةەھۆڕڵأإآ]/g, (ch) => SEARCH_LETTERS[ch])
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function getFilteredProducts() {
-  const searchWords = normalizeSearch(searchQuery).split(" ").filter(Boolean);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   return allProducts.filter((item) => {
     const matchesCategory = selectedCategory === "all" || item.category === selectedCategory;
     const matchesAvail = !onlyAvailable || item.status === "available";
     const matches360 = !only360 || has360OrModel(item);
-    const searchText = normalizeSearch([
-      item.name, localized(item, "name"),
-      item.details, localized(item, "details"), item.bulkNote,
-      item.category, categoryLabel(item.category || "")
-    ].join(" "));
-    // Every typed word must appear, in any order.
-    const matchesSearch = searchWords.every((word) => searchText.includes(word));
+    const nameText = `${item.name || ""} ${localized(item, "name")}`.toLowerCase();
+    const detailsText = `${item.details || ""} ${localized(item, "details")} ${item.bulkNote || ""}`.toLowerCase();
+    const categoryText = `${item.category || ""} ${categoryLabel(item.category || "")}`.toLowerCase();
+    const matchesSearch =
+      !normalizedSearch ||
+      nameText.includes(normalizedSearch) ||
+      detailsText.includes(normalizedSearch) ||
+      categoryText.includes(normalizedSearch);
     return matchesCategory && matchesAvail && matches360 && matchesSearch && (!onlyBulk || item.isBulk === true) && (!onlyFeatured || item.featured === true);
   });
 }
@@ -1308,122 +1259,9 @@ function whatsappUrl(text) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
-/* ---- Carton wrapping animation shown before WhatsApp ---- */
-const WC_DURATION = 6200;
-const wc = Object.fromEntries(
-  ["waCarton", "wcImg", "wcKraft", "wcRoll", "wcBandV", "wcBandH", "wcSeal", "wcGloss", "wcTitle",
-   "wcDetail", "wcFill", "wcPct", "wcReady", "wcMsg", "wcLink", "wcSkip", "wcReplay", "wcClose"]
-    .map((id) => [id, document.getElementById(id)])
-);
-let wcFrameId = 0;
-let wcLastFocus = null;
-
-// If the photo is missing, the drawn box from the CSS stays visible.
-wc.wcImg.addEventListener("error", () => { wc.wcImg.hidden = true; });
-
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const easeSine = (v) => -(Math.cos(Math.PI * clamp01(v)) - 1) / 2;
-const easeOut = (v) => 1 - Math.pow(1 - clamp01(v), 3);
-// Fades in from a to b, holds until c, fades out by d.
-const fade = (p, a, b, c, d) => (p < a ? 0 : p < b ? (p - a) / (b - a) : p < c ? 1 : clamp01(1 - (p - c) / (d - c)));
-
-function drawCarton(p) {
-  wc.wcFill.style.width = `${p}%`;
-  wc.wcPct.textContent = `${formatNumber(Math.round(p))}%`;
-
-  const wrap = easeSine((p - 18) / 34);
-  wc.wcKraft.style.opacity = p < 18 ? 1 : p < 54 ? 1 - wrap : 0;
-  wc.wcKraft.style.clipPath = `inset(0 0 0 ${(wrap * 100).toFixed(1)}%)`;
-  wc.wcRoll.style.opacity = fade(p, 16, 22, 49, 55);
-  wc.wcRoll.style.left = `${33 + wrap * 34}%`;
-  wc.wcBandV.style.opacity = wc.wcBandH.style.opacity = fade(p, 52, 56, 80, 90);
-  wc.wcBandV.style.transform = `scaleY(${easeSine((p - 52) / 13)})`;
-  wc.wcBandH.style.transform = `rotate(2.2deg) scaleX(${easeSine((p - 61) / 12)})`;
-  wc.wcSeal.style.opacity = fade(p, 74, 78, 86, 94);
-  wc.wcSeal.style.transform = `scale(${0.86 + 0.14 * easeOut((p - 74) / 10)})`;
-  const shine = p < 72 || p > 96 ? 0 : (p - 72) / 24;
-  wc.wcGloss.style.opacity = shine > 0 ? Math.sin(shine * Math.PI) * 0.72 : 0;
-  wc.wcGloss.style.transform = `translateX(${-75 + shine * 150}%)`;
-
-  const step = p < 18 ? 1 : p < 52 ? 2 : p < 76 ? 3 : p < 96 ? 4 : 5;
-  const title = t(`wc.title${step}`);
-  if (wc.wcTitle.textContent !== title) {
-    wc.wcTitle.textContent = title;
-    wc.wcDetail.textContent = t(`wc.detail${step}`);
-  }
-}
-
-function finishCarton() {
-  cancelAnimationFrame(wcFrameId);
-  drawCarton(100);
-  wc.wcSkip.hidden = true;
-  wc.wcReady.hidden = false;
-  wc.wcLink.focus();
-}
-
-function playCarton() {
-  cancelAnimationFrame(wcFrameId);
-  wc.wcReady.hidden = true;
-  wc.wcSkip.hidden = false;
-  if (prefersReducedMotion) { finishCarton(); return; }
-  wc.wcSkip.focus();
-  const start = performance.now();
-  const frame = (now) => {
-    const p = clamp01((now - start) / WC_DURATION) * 100;
-    if (p >= 100) { finishCarton(); return; }
-    drawCarton(p);
-    wcFrameId = requestAnimationFrame(frame);
-  };
-  drawCarton(0);
-  wcFrameId = requestAnimationFrame(frame);
-}
-
-function openCarton(url, message = "") {
-  wcLastFocus = document.activeElement;
-  wc.wcLink.href = url;
-  wc.wcMsg.textContent = message;
-  wc.wcMsg.hidden = !message;
-  if (!wc.wcImg.src) wc.wcImg.src = wc.wcImg.dataset.src;
-  wc.waCarton.classList.remove("hidden");
-  playCarton();
-}
-
-function closeCarton() {
-  if (wc.waCarton.classList.contains("hidden")) return;
-  cancelAnimationFrame(wcFrameId);
-  wc.waCarton.classList.add("hidden");
-  wcLastFocus?.focus?.();
-}
-
 function openWhatsapp(text) {
-  openCarton(whatsappUrl(text), text);
+  window.open(whatsappUrl(text), "_blank", "noopener");
 }
-
-wc.wcClose.addEventListener("click", closeCarton);
-wc.wcSkip.addEventListener("click", finishCarton);
-wc.wcReplay.addEventListener("click", playCarton);
-window.addEventListener("hashchange", closeCarton);
-
-// The WhatsApp link in the contact section uses the same animation.
-document.querySelectorAll('#contact a[href^="https://wa.me/"]').forEach((link) => {
-  link.addEventListener("click", (e) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    openCarton(link.href);
-  });
-});
-
-// Capture phase, so Escape and Tab don't also act on the dialog underneath.
-document.addEventListener("keydown", (e) => {
-  if (wc.waCarton.classList.contains("hidden")) return;
-  if (e.key === "Escape") { e.stopPropagation(); closeCarton(); return; }
-  if (e.key !== "Tab") return;
-  e.stopPropagation();
-  e.preventDefault();
-  const items = [...wc.waCarton.querySelectorAll("button, a[href]")].filter((el) => el.offsetParent !== null);
-  const next = items.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
-  items[(next + items.length) % items.length]?.focus();
-}, true);
 
 function loadCart() {
   try {
@@ -1654,10 +1492,6 @@ function applyStaticI18n() {
   root.lang = currentLang;
   root.dir = currentLang === "en" ? "ltr" : "rtl";
   document.title = t("nav.title");
-  document.querySelectorAll("#langMenu [data-lang]").forEach((el) => {
-    el.setAttribute("aria-current", String(el.dataset.lang === currentLang));
-  });
-  document.getElementById("langCode").textContent = { ckb: "کو", ar: "ع", en: "EN" }[currentLang];
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
@@ -1679,40 +1513,11 @@ function setLanguage(lang) {
   requestAnimationFrame(positionFilterIndicator);
 }
 
-const langMenu = document.getElementById("langMenu");
-
-function setLangMenu(open) {
-  langMenu.hidden = !open;
-  langBtn.setAttribute("aria-expanded", String(open));
+function cycleLanguage() {
+  setLanguage(LANGS[(LANGS.indexOf(currentLang) + 1) % LANGS.length]);
 }
 
-langBtn.addEventListener("click", () => {
-  const open = langMenu.hidden;
-  setLangMenu(open);
-  if (open) langMenu.querySelector('[aria-current="true"]')?.focus();
-});
-
-langMenu.addEventListener("click", (e) => {
-  const option = e.target.closest("button[data-lang]");
-  if (!option) return;
-  setLanguage(option.dataset.lang);
-  setLangMenu(false);
-  langBtn.focus();
-});
-
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".lang-picker")) setLangMenu(false);
-});
-
-document.querySelector(".lang-picker").addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || langMenu.hidden) return;
-  setLangMenu(false);
-  langBtn.focus();
-});
-
-document.querySelector(".lang-picker").addEventListener("focusout", (e) => {
-  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setLangMenu(false);
-});
+langBtn?.addEventListener("click", cycleLanguage);
 
 // Featured products first, then newest first.
 function sortProducts(list) {
@@ -1732,9 +1537,6 @@ async function loadProducts() {
   try {
     await appCheckReady;
     const snapshot = await getDocs(collection(db, "products"));
-    // Offline with nothing saved yet: show the error screen, not an empty shop.
-    if (snapshot.empty && snapshot.metadata.fromCache) throw new Error("offline, no saved products");
-    if (snapshot.metadata.fromCache) showToast(t("state.offline"));
     allProducts = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
     allProducts = sortProducts(allProducts);
     productsLoaded = true;
