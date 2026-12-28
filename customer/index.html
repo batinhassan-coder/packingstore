@@ -410,31 +410,16 @@
     </div>
   </div>
 
-  <div id="waCarton" class="wc-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wcTitle">
-    <div class="wc-top">
-      <span data-i18n="wc.head">ئامادەکردنی پرسیارەکەت</span>
-      <button type="button" id="wcClose" class="wc-close"><span data-i18n="wc.back">گەڕانەوە</span> ×</button>
+  <div id="waWait" class="wa-wait hidden" role="dialog" aria-modal="true" aria-labelledby="waTitle">
+    <button type="button" id="waClose" class="wa-close"><span data-i18n="wc.back">گەڕانەوە</span> ×</button>
+    <div class="wa-loader" aria-hidden="true">
+      <span class="wa-ring"></span>
+      <img src="logo.png" alt="" width="84" height="84" />
     </div>
-    <div class="wc-stage" aria-hidden="true">
-      <img id="wcImg" class="wc-img" alt="" data-src="carton.jpeg" />
-      <div id="wcKraft" class="wc-kraft"></div>
-      <div id="wcRoll" class="wc-roll"></div>
-      <div id="wcBandV" class="wc-band-v"></div>
-      <div id="wcBandH" class="wc-band-h"></div>
-      <div id="wcSeal" class="wc-seal"></div>
-      <div id="wcGloss" class="wc-gloss"></div>
-    </div>
-    <h2 id="wcTitle" class="wc-title" aria-live="polite"></h2>
-    <p id="wcDetail" class="wc-detail"></p>
-    <div class="wc-bar-wrap" aria-hidden="true"><div class="wc-bar"><div id="wcFill" class="wc-fill"></div></div><span id="wcPct">0%</span></div>
-    <button type="button" id="wcSkip" class="wc-replay" data-i18n="splash.skip">بازدان</button>
-    <div id="wcReady" class="wc-ready" hidden>
-      <p id="wcMsg" class="wc-msg"></p>
-      <div class="wc-actions">
-        <a id="wcLink" href="#" target="_blank" rel="noopener noreferrer" class="wc-go" data-i18n="wc.open">کردنەوەی وەتسەپ ئێستا</a>
-        <button type="button" id="wcReplay" class="wc-replay" data-i18n="wc.replay">دووبارە پێچانەوە</button>
-      </div>
-    </div>
+    <h2 id="waTitle" class="wa-title" data-i18n="wait.title">تکایە کەمێک چاوەڕێ بە</h2>
+    <p class="wa-text" data-i18n="wait.text">دەتبەین بۆ وەتسەپ...</p>
+    <div class="wa-bar" aria-hidden="true"><span></span></div>
+    <a id="waLink" href="#" rel="noopener noreferrer" class="wa-go" data-i18n="wc.open">کردنەوەی وەتسەپ ئێستا</a>
   </div>
 
   <div id="toast" class="toast" role="status"></div>

@@ -111,20 +111,10 @@ const LANGS = ["ckb", "ar", "en"];
 const I18N = {
   "splash.skip": ["بازدان", "تخطي", "Skip"],
   "splash.welcome": ["بەخێربێیت بۆ پاکینگ ستۆر", "أهلاً بكم في باكينغ ستور", "Welcome to Packing Store"],
-  "wc.head": ["ئامادەکردنی پرسیارەکەت", "تجهيز استفسارك", "Preparing your message"],
+  "wait.title": ["تکایە کەمێک چاوەڕێ بە", "يرجى الانتظار قليلاً", "Please wait a moment"],
+  "wait.text": ["دەتبەین بۆ وەتسەپ...", "جارٍ تحويلك إلى واتساب...", "Taking you to WhatsApp..."],
   "wc.back": ["گەڕانەوە", "رجوع", "Back"],
   "wc.open": ["کردنەوەی وەتسەپ ئێستا", "افتح واتساب الآن", "Open WhatsApp now"],
-  "wc.replay": ["دووبارە پێچانەوە", "إعادة التغليف", "Wrap again"],
-  "wc.title1": ["ئامادەکردنی کارتۆنەکە", "تجهيز الكرتون", "Preparing the box"],
-  "wc.title2": ["پێچانەوە بە نایلۆنی بڵق", "التغليف بالفقاعات", "Bubble wrapping"],
-  "wc.title3": ["بەستنی شریتی قاوەیی", "لف الشريط البني", "Adding the brown tape"],
-  "wc.title4": ["مۆرکردن بە تیپی شەفاف", "الإغلاق بشريط شفاف", "Sealing with clear tape"],
-  "wc.title5": ["ئامادەیە بۆ وەتسەپ", "جاهز لواتساب", "Ready for WhatsApp"],
-  "wc.detail1": ["کاڵای داواکراو بە ئارامی دەخرێتە ناو کارتۆنەکەوە", "نضع المنتج في الكرتون بعناية", "Your item goes gently into the box"],
-  "wc.detail2": ["نایلۆنی بڵقی کریستاڵی بە لەسەرخۆیی دەکشێنرێت", "نلف غلاف الفقاعات بهدوء", "Bubble wrap rolls over slowly"],
-  "wc.detail3": ["شریتی کرافتی پاراستن دەبەسترێت بە کارتۆنەکەوە", "نثبت شريط الكرافت على الكرتون", "Kraft tape goes around the box"],
-  "wc.detail4": ["ناوەڕاستی شریتەکان مۆر دەکرێت و نامەکە ئامادە دەبێت", "نختم وسط الشريط", "The tape is sealed"],
-  "wc.detail5": ["داواکارییەکەت بە جوانی پێچرایەوە", "تم تغليف طلبك بشكل جميل", "Your request is nicely wrapped"],
   "nav.title": ["پاکینگ ستۆر | کاتالۆگی کاڵاکان", "باكينغ ستور | كتالوج المنتجات", "Packing Store | Product catalog"],
   "nav.brand": ["پاکینگ ستۆر", "باكينغ ستور", "Packing Store"],
   "nav.catalog": ["کاتالۆگ", "الكتالوج", "Catalog"],
@@ -1308,121 +1298,59 @@ function whatsappUrl(text) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
 
-/* ---- Carton wrapping animation shown before WhatsApp ---- */
-const WC_DURATION = 6200;
-const wc = Object.fromEntries(
-  ["waCarton", "wcImg", "wcKraft", "wcRoll", "wcBandV", "wcBandH", "wcSeal", "wcGloss", "wcTitle",
-   "wcDetail", "wcFill", "wcPct", "wcReady", "wcMsg", "wcLink", "wcSkip", "wcReplay", "wcClose"]
-    .map((id) => [id, document.getElementById(id)])
-);
-let wcFrameId = 0;
-let wcLastFocus = null;
+/* ---- Short wait screen shown before WhatsApp ---- */
+const WA_DELAY = 2000; // milliseconds; keep in sync with the .wa-bar animation in style.css
+const waWait = document.getElementById("waWait");
+const waLink = document.getElementById("waLink");
+let waTimer = 0;
+let waLastFocus = null;
 
-// If the photo is missing, the drawn box from the CSS stays visible.
-wc.wcImg.addEventListener("error", () => { wc.wcImg.hidden = true; });
-
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const easeSine = (v) => -(Math.cos(Math.PI * clamp01(v)) - 1) / 2;
-const easeOut = (v) => 1 - Math.pow(1 - clamp01(v), 3);
-// Fades in from a to b, holds until c, fades out by d.
-const fade = (p, a, b, c, d) => (p < a ? 0 : p < b ? (p - a) / (b - a) : p < c ? 1 : clamp01(1 - (p - c) / (d - c)));
-
-function drawCarton(p) {
-  wc.wcFill.style.width = `${p}%`;
-  wc.wcPct.textContent = `${formatNumber(Math.round(p))}%`;
-
-  const wrap = easeSine((p - 18) / 34);
-  wc.wcKraft.style.opacity = p < 18 ? 1 : p < 54 ? 1 - wrap : 0;
-  wc.wcKraft.style.clipPath = `inset(0 0 0 ${(wrap * 100).toFixed(1)}%)`;
-  wc.wcRoll.style.opacity = fade(p, 16, 22, 49, 55);
-  wc.wcRoll.style.left = `${33 + wrap * 34}%`;
-  wc.wcBandV.style.opacity = wc.wcBandH.style.opacity = fade(p, 52, 56, 80, 90);
-  wc.wcBandV.style.transform = `scaleY(${easeSine((p - 52) / 13)})`;
-  wc.wcBandH.style.transform = `rotate(2.2deg) scaleX(${easeSine((p - 61) / 12)})`;
-  wc.wcSeal.style.opacity = fade(p, 74, 78, 86, 94);
-  wc.wcSeal.style.transform = `scale(${0.86 + 0.14 * easeOut((p - 74) / 10)})`;
-  const shine = p < 72 || p > 96 ? 0 : (p - 72) / 24;
-  wc.wcGloss.style.opacity = shine > 0 ? Math.sin(shine * Math.PI) * 0.72 : 0;
-  wc.wcGloss.style.transform = `translateX(${-75 + shine * 150}%)`;
-
-  const step = p < 18 ? 1 : p < 52 ? 2 : p < 76 ? 3 : p < 96 ? 4 : 5;
-  const title = t(`wc.title${step}`);
-  if (wc.wcTitle.textContent !== title) {
-    wc.wcTitle.textContent = title;
-    wc.wcDetail.textContent = t(`wc.detail${step}`);
-  }
+function openWait(url) {
+  clearTimeout(waTimer);
+  waLastFocus = document.activeElement;
+  waLink.href = url;
+  waWait.classList.remove("hidden");
+  waLink.focus();
+  // Same tab, so the browser does not block it as a popup.
+  waTimer = setTimeout(() => window.location.assign(url), WA_DELAY);
 }
 
-function finishCarton() {
-  cancelAnimationFrame(wcFrameId);
-  drawCarton(100);
-  wc.wcSkip.hidden = true;
-  wc.wcReady.hidden = false;
-  wc.wcLink.focus();
-}
-
-function playCarton() {
-  cancelAnimationFrame(wcFrameId);
-  wc.wcReady.hidden = true;
-  wc.wcSkip.hidden = false;
-  if (prefersReducedMotion) { finishCarton(); return; }
-  wc.wcSkip.focus();
-  const start = performance.now();
-  const frame = (now) => {
-    const p = clamp01((now - start) / WC_DURATION) * 100;
-    if (p >= 100) { finishCarton(); return; }
-    drawCarton(p);
-    wcFrameId = requestAnimationFrame(frame);
-  };
-  drawCarton(0);
-  wcFrameId = requestAnimationFrame(frame);
-}
-
-function openCarton(url, message = "") {
-  wcLastFocus = document.activeElement;
-  wc.wcLink.href = url;
-  wc.wcMsg.textContent = message;
-  wc.wcMsg.hidden = !message;
-  if (!wc.wcImg.src) wc.wcImg.src = wc.wcImg.dataset.src;
-  wc.waCarton.classList.remove("hidden");
-  playCarton();
-}
-
-function closeCarton() {
-  if (wc.waCarton.classList.contains("hidden")) return;
-  cancelAnimationFrame(wcFrameId);
-  wc.waCarton.classList.add("hidden");
-  wcLastFocus?.focus?.();
+function closeWait() {
+  clearTimeout(waTimer);
+  if (waWait.classList.contains("hidden")) return;
+  waWait.classList.add("hidden");
+  waLastFocus?.focus?.();
 }
 
 function openWhatsapp(text) {
-  openCarton(whatsappUrl(text), text);
+  openWait(whatsappUrl(text));
 }
 
-wc.wcClose.addEventListener("click", closeCarton);
-wc.wcSkip.addEventListener("click", finishCarton);
-wc.wcReplay.addEventListener("click", playCarton);
-window.addEventListener("hashchange", closeCarton);
+document.getElementById("waClose").addEventListener("click", closeWait);
+waLink.addEventListener("click", () => clearTimeout(waTimer));
+window.addEventListener("hashchange", closeWait);
+// Hide the screen when the visitor comes back from WhatsApp.
+window.addEventListener("pageshow", (e) => { if (e.persisted) closeWait(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) closeWait(); });
 
-// The WhatsApp link in the contact section uses the same animation.
+// The WhatsApp link in the contact section uses the same screen.
 document.querySelectorAll('#contact a[href^="https://wa.me/"]').forEach((link) => {
   link.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    openCarton(link.href);
+    openWait(link.href);
   });
 });
 
 // Capture phase, so Escape and Tab don't also act on the dialog underneath.
 document.addEventListener("keydown", (e) => {
-  if (wc.waCarton.classList.contains("hidden")) return;
-  if (e.key === "Escape") { e.stopPropagation(); closeCarton(); return; }
+  if (waWait.classList.contains("hidden")) return;
+  if (e.key === "Escape") { e.stopPropagation(); closeWait(); return; }
   if (e.key !== "Tab") return;
   e.stopPropagation();
   e.preventDefault();
-  const items = [...wc.waCarton.querySelectorAll("button, a[href]")].filter((el) => el.offsetParent !== null);
-  const next = items.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
-  items[(next + items.length) % items.length]?.focus();
+  const next = document.activeElement === waLink ? document.getElementById("waClose") : waLink;
+  next.focus();
 }, true);
 
 function loadCart() {
